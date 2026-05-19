@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>學員末世錄☣EMOJI版</title>
+<style>
+  :root { --gold:#f39c12; --blood:#e74c3c; }
+  *{margin:0;padding:0;box-sizing:border-box;user-select:none;font-family:sans-serif;}
+  body{background:#000;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden;color:#eee;}
+  
+  /* 響應式等比縮放外殼 */
+  #gameWrapper{
+    position: absolute;
+    width: 420px;
+    height: 800px;
+    background:#0a0a0a;
+    border: 3px solid #333;
+    overflow: hidden;
+    top: 50%;
+    left: 50%;
+    transform-origin: center center;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  
+  #topHud{position:absolute;top:0;left:0;right:0;height:60px;background:#1a1a1a;display:flex;align-items:center;justify-content:space-between;padding:0 15px;z-index:100;border-bottom:2px solid var(--gold);}
+  #wallHpBox{position:absolute;top:60px;left:0;right:0;height:10px;background:#111;z-index:99;}
+  #wallHpFill{height:100%;background:var(--blood);width:100%;transition:width 0.3s;}
+  #gameCanvas{position:absolute;top:70px;left:0;width:100%;background:#000;}
+  #debugInfo{position:absolute;top:85px;left:10px;background:rgba(0,0,0,0.8);color:#0f0;font-size:10px;padding:5px;z-index:200;border:1px solid #333;pointer-events:none;line-height:1.4;}
+  #resPanel{position:absolute;right:10px;top:85px;display:flex;flex-direction:column;gap:5px;z-index:100;}
+  .resItem{background:rgba(0,0,0,0.8);padding:4px 10px;border-radius:15px;border:1px solid #444;display:flex;align-items:center;gap:5px;min-width:80px;font-size:12px;font-weight:bold;}
+  #skillBar{position:absolute;right:15px;bottom:190px;display:flex;flex-direction:column;gap:10px;z-index:100;}
+  .skillBtn{width:50px;height:50px;background:#222;border:2px solid #555;border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden;}
+  .skillCdOverlay{position:absolute;bottom:0;left:0;right:0;height:0%;background:rgba(243,156,18,0.5);}
+  #bottomPanel{position:absolute;bottom:0;left:0;right:0;height:175px;background:#111;border-top:3px solid var(--gold);z-index:100;padding:10px;}
+  #deployBar{display:flex;justify-content:center;gap:8px;}
+  .deployCard{width:65px;height:90px;background:#1a1a1a;border:2px solid #333;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative;transition: all 0.2s;}
+  .deployCard.selected{border-color:var(--gold);background:#222;}
+  
+  /* 已部署卡片禁用樣式 */
+  .deployCard.deployed{
+    background:#111 !important;
+    border-color:#444 !important;
+    opacity:0.4;
+    cursor:not-allowed;
+    pointer-events: none;
+  }
+  
+  .deployCost{position:absolute;top:2px;right:4px;color:var(--gold);font-size:10px;font-weight:bold;}
+  .overlay{position:absolute;inset:0;background:rgba(0,0,0,0.95);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:999;padding:20px;text-align:center;}
+  .bigBtn{background:var(--gold);color:#000;padding:12px 40px;border-radius:25px;font-weight:bold;font-size:18px;border:none;cursor:pointer;margin-top:20px;}
+  .baseMenu{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;}
+  .baseBtn{background:#222;border:1px solid #444;border-radius:10px;padding:15px;cursor:pointer;}
+  .waveNotif{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);background:rgba(139,0,0,0.9);color:#fff;padding:15px 30px;border:2px solid var(--gold);font-size:24px;font-weight:bold;z-index:500;animation:pop 2s forwards;pointer-events:none;}
+  @keyframes pop{0%{opacity:0;transform:scale(0.5)}20%{opacity:1;transform:scale(1.1)}80%{opacity:1}100%{opacity:0;transform:scale(1)}}
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <div id="startScreen" class="overlay" style="display:flex">
+    <h1 style="font-size:40px;color:#e74c3c">學員末世錄</h1>
+    <p style="color:var(--gold);letter-spacing:3px">FIREPOWER EDITION</p>
+    <button class="bigBtn" onclick="startGame()">進入戰場</button>
+  </div>
+  <div id="topHud">
+    <button id="pauseBtn" onclick="togglePause()">⏸</button>
+    <div id="stageTitle">學園據點 - 第1區</div>
+    <div id="timerDisplay" style="color:var(--gold);font-weight:bold">02:00</div>
+  </div>
+  <div id="wallHpBox"><div id="wallHpFill"></div></div>
+  <canvas id="gameCanvas" width="420" height="550"></canvas>
+  <div id="debugInfo">
+    Zombies: 0 / 0<br>
+    Bullets: 0<br>
+    Wave: 1<br>
+    Status: Running
+  </div>
+  <div id="resPanel">
+    <div class="resItem">💰 <span id="resGold">500</span></div>
+    <div class="resItem">✨ <span id="resExp">0</span></div>
+  </div>
+  <div id="skillBar">
+    <div class="skillBtn" onclick="useSkill('bomb')"><div class="skillCdOverlay" id="cd_bomb"></div>🚀</div>
+    <div class="skillBtn" onclick="useSkill('repair')"><div class="skillCdOverlay" id="cd_repair"></div>🧱</div>
+  </div>
+  <div id="bottomPanel"><div id="deployBar"></div></div>
+  <div id="rogueOverlay" class="overlay">
+    <h2 style="color:var(--gold)">戰術天賦</h2>
+    <div id="talentGrid" style="width:100%;margin-top:20px"></div>
+  </div>
+  <div id="baseOverlay" class="overlay">
+    <h2 style="color:var(--gold)">據點整備</h2>
+    <div class="baseMenu" style="margin-top:20px">
+      <div class="baseBtn" onclick="showUpgrade()">⭐ 學員升星</div>
+      <div class="baseBtn" onclick="showRecruit()">🎫 學員招募</div>
+      <div class="baseBtn" onclick="nextWave()" style="border-color:var(--gold)">⚔️ 繼續作戰</div>
+    </div>
+    <div id="upgradePanel" style="display:none;margin-top:15px;width:100%;background:#111;padding:10px;border-radius:8px"></div>
+  </div>
+  <div id="overlay" class="overlay">
+    <h1 id="overlayTitle">據點陷落</h1>
+    <button class="bigBtn" onclick="location.reload()">重新開始</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = 420, H = 550, WALL_Y = H - 100;
+
+let wallHp = 1000, currentWallHp = 1000;
+let gameState='start', isPaused=false;
+let wave=1, resources={gold:500, exp:0};
+let heroes=[], zombies=[], bullets=[];
+let spawnTimer=0, waveSpawned=0, waveTotalZ=0, waveComplete=false;
+let skills = { bomb: { cd: 20, timer: 0 }, repair: { cd: 30, timer: 0 } };
+let bonuses = { dmgPct: 0, range: 0, goldMult: 1, expMult: 1 };
+
+// 追蹤已被部署過的角色 ID 集合
+let deployedHeroIds = new Set();
+
+const HERO_POOL=[
+  {id:0,name:'小室孝',  emoji:'🕵️', cost:100, dmg:45, range:300, atkSpd:1.5, star:1},
+  {id:1,name:'毒島冴子',emoji:'👩‍🎓', cost:80,  dmg:35, range:120, atkSpd:2.5, star:1},
+  {id:2,name:'高城沙耶',emoji:'👱‍♀️', cost:120, dmg:55, range:350, atkSpd:1.2, star:1},
+  {id:3,name:'平野耕太',emoji:'🧑‍✈️', cost:150, dmg:70, range:400, atkSpd:1.0, star:1},
+  {id:4,name:'鞠川靜香',emoji:'👩‍⚕️', cost:130, dmg:15, range:200, atkSpd:1.0, star:1, healer:true},
+];
+let unlockedHeroes = [0, 1], selectedHeroIdx = null;
+
+// 執行等比縮放計算（適應各式手機與桌面螢幕）
+function resizeGame() {
+  const wrapper = document.getElementById('gameWrapper');
+  const ww = window.innerWidth;
+  const wh = window.innerHeight;
+  const scale = Math.min(ww / 420, wh / 800);
+  wrapper.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+window.addEventListener('resize', resizeGame);
+window.addEventListener('load', resizeGame);
+resizeGame();
+
+class Hero {
+  constructor(def,x,y){
+    this.def=def; this.x=x; this.y=y;
+    this.atkTimer=0; this.star=def.star; this.flash=0;
+  }
+  update(){
+    if(this.atkTimer > 0) this.atkTimer--;
+    if(this.flash > 0) this.flash--;
+    
+    let curDmg = this.def.dmg * (1 + (this.star-1)*0.2) * (1 + bonuses.dmgPct);
+    let curRange = this.def.range + bonuses.range;
+
+    if(this.def.healer && Math.random() > 0.99){
+      currentWallHp = Math.min(wallHp, currentWallHp + 5); updateWallHp();
+    }
+
+    let best=null, bd=Infinity;
+    for(let z of zombies){
+      if(!z.alive) continue;
+      let d=Math.sqrt((z.x-this.x)**2 + (z.y-this.y)**2);
+      if(d < curRange && d < bd){ best=z; bd=d; }
+    }
+
+    if(best && this.atkTimer <= 0){
+      bullets.push(new Bullet(this.x, this.y, best, curDmg));
+      this.atkTimer = 60 / this.def.atkSpd;
+      this.flash = 5;
+    }
+  }
+  draw(){
+    ctx.save();
+    if(this.flash > 0){
+      ctx.fillStyle = "rgba(255,255,255,0.3)";
+      ctx.beginPath(); ctx.arc(this.x, this.y, 30, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.font = "36px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff"; ctx.fillText(this.def.emoji, this.x, this.y);
+    ctx.fillStyle = "#f39c12"; ctx.font = "10px sans-serif";
+    ctx.fillText("⭐".repeat(this.star), this.x, this.y + 25);
+    ctx.restore();
+  }
+}
+
+class Zombie {
+  constructor(x,y,wave){
+    this.x=x; this.y=y; this.hp=50*(1+wave*0.5); this.spd=(0.6+Math.random()*0.4);
+    this.dmg=1.0+(wave*0.1); this.alive=true;
+  }
+  update(){
+    if(!this.alive) return;
+    if(this.y < WALL_Y - 20) this.y += this.spd;
+    else { currentWallHp -= this.dmg; updateWallHp(); }
+  }
+  takeDamage(d){
+    this.hp -= d;
+    if(this.hp <= 0){
+      this.alive=false; resources.gold += 20*bonuses.goldMult; resources.exp += 10*bonuses.expMult; updateResources();
+    }
+  }
+  draw(){
+    if(!this.alive) return;
+    ctx.save();
+    ctx.fillStyle = "rgba(255,0,0,0.3)"; ctx.fillRect(this.x-15, this.y-15, 30, 30);
+    ctx.font = "30px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff"; ctx.fillText("🧟", this.x, this.y);
+    ctx.restore();
+  }
+}
+
+class Bullet {
+  constructor(x,y,target,dmg){
+    this.x=x; this.y=y; this.target=target; this.dmg=dmg; this.spd=12; this.alive=true;
+  }
+  update(){
+    if(!this.target.alive){ this.alive=false; return; }
+    let dx=this.target.x-this.x, dy=this.target.y-this.y;
+    let d=Math.sqrt(dx*dx+dy*dy);
+    if(d < 15){ this.target.takeDamage(this.dmg); this.alive=false; return; }
+    this.x += dx/d*this.spd; this.y += dy/d*this.spd;
+  }
+  draw(){
+    ctx.save();
+    ctx.fillStyle = "#f39c12"; ctx.shadowBlur = 8; ctx.shadowColor = "#f39c12";
+    ctx.beginPath(); ctx.arc(this.x, this.y, 5, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function updateResources(){
+  document.getElementById('resGold').textContent=Math.floor(resources.gold);
+  document.getElementById('resExp').textContent=Math.floor(resources.exp);
+}
+function updateWallHp(){
+  let pct=Math.max(0, currentWallHp/wallHp);
+  document.getElementById('wallHpFill').style.width=(pct*100)+'%';
+  if(currentWallHp<=0) endGame();
+}
+
+function buildDeployBar(){
+  let db=document.getElementById('deployBar'); db.innerHTML='';
+  unlockedHeroes.forEach((id)=>{
+    let def = HERO_POOL[id];
+    let isDeployed = deployedHeroIds.has(id);
+    let card=document.createElement('div'); card.className='deployCard';
+    if(selectedHeroIdx===id) card.classList.add('selected');
+    
+    if(isDeployed) {
+      card.classList.add('deployed');
+      card.innerHTML=`<div class="deployCost" style="color:#555">${def.cost}</div><div style="font-size:30px; filter: grayscale(100%);">${def.emoji}</div><div style="font-size:10px;color:#666">已部署</div>`;
+    } else {
+      card.onclick=()=>selectedHeroIdx=(selectedHeroIdx===id)?null:id;
+      card.innerHTML=`<div class="deployCost">${def.cost}</div><div style="font-size:30px">${def.emoji}</div><div style="font-size:10px;color:#888">${def.name}</div>`;
+    }
+    db.appendChild(card);
+  });
+}
+
+function useSkill(type){
+  let s = skills[type]; if(s.timer > 0 || gameState !== 'playing') return;
+  if(type === 'bomb') zombies.forEach(z => z.takeDamage(500));
+  else if(type === 'repair') currentWallHp = Math.min(wallHp, currentWallHp + 400);
+  s.timer = s.cd; updateWallHp();
+}
+
+function showTalents(){
+  isPaused = true; let grid = document.getElementById('talentGrid'); grid.innerHTML = '';
+  const opts = [
+    {t:'火力', d:'傷害+20%', f:()=>{bonuses.dmgPct+=0.2}},
+    {t:'補給', d:'金幣+30%', f:()=>{bonuses.goldMult+=0.3}},
+    {t:'加固', d:'圍牆+300', f:()=>{wallHp+=300;currentWallHp+=300;updateWallHp()}}
+  ];
+  opts.forEach(o => {
+    let b = document.createElement('button'); b.className = 'bigBtn'; b.style.width='100%'; b.style.marginBottom='10px';
+    b.innerHTML = `<b>${o.t}</b>: ${o.d}`;
+    b.onclick = () => { o.f(); document.getElementById('rogueOverlay').style.display='none'; showBase(); };
+    grid.appendChild(b);
+  });
+  document.getElementById('rogueOverlay').style.display = 'flex';
+}
+
+// 補齊原始程式碼缺失之整備介面開啟函數
+function showBase() {
+  document.getElementById('baseOverlay').style.display = 'flex';
+}
+
+function showUpgrade(){
+  let p = document.getElementById('upgradePanel'); p.style.display = 'block'; p.innerHTML = '';
+  unlockedHeroes.forEach(id => {
+    let h = HERO_POOL[id]; let cost = h.star * 300;
+    let d = document.createElement('div'); d.style.display='flex'; d.style.justifyContent='space-between'; d.style.marginBottom='5px';
+    d.innerHTML = `<span>${h.emoji} ${h.star}星</span> <button onclick="doUp(${id},${cost})" ${resources.exp<cost?'disabled':''}>升星(${cost})</button>`;
+    p.appendChild(d);
+  });
+}
+function doUp(id,c){ resources.exp-=c; HERO_POOL[id].star++; heroes.forEach(h=>{if(h.def.id===id)h.star++}); showUpgrade(); updateResources(); }
+function showRecruit(){
+  if(resources.gold >= 400){
+    resources.gold -= 400; let pool = HERO_POOL.filter(h => !unlockedHeroes.includes(h.id));
+    if(pool.length > 0) { unlockedHeroes.push(pool[0].id); buildDeployBar(); alert("招募成功！"); }
+    updateResources();
+  }
+}
+function nextWave(){ document.getElementById('baseOverlay').style.display='none'; isPaused=false; startWave(wave+1); }
+function startWave(w){
+  wave=w; waveSpawned=0; waveComplete=false; waveTotalZ=8+w*4; spawnTimer=30;
+  document.getElementById('stageTitle').textContent=`學園據點 - 第${wave}區`;
+  let n = document.createElement('div'); n.className='waveNotif'; n.textContent=`WAVE ${wave}`;
+  document.getElementById('gameWrapper').appendChild(n); setTimeout(()=>n.remove(),2000);
+}
+
+function gameLoop(){
+  if(!isPaused && gameState === 'playing'){
+    ctx.clearRect(0,0,W,H);
+    
+    // 渲染人員安全放置場域：綠色指示區與分界邊緣線
+    ctx.save();
+    ctx.fillStyle = "rgba(46, 204, 113, 0.15)";
+    ctx.fillRect(0, WALL_Y + 20, W, H - (WALL_Y + 20));
+    ctx.strokeStyle = "rgba(46, 204, 113, 0.4)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, WALL_Y + 20);
+    ctx.lineTo(W, WALL_Y + 20);
+    ctx.stroke();
+    ctx.restore();
+
+    document.getElementById('debugInfo').innerHTML = `Zombies: ${zombies.length} / ${waveTotalZ}<br>Bullets: ${bullets.length}<br>Wave: ${wave}<br>Spawn: ${Math.floor(spawnTimer)}`;
+    for(let k in skills){ if(skills[k].timer > 0) skills[k].timer -= 1/60; document.getElementById('cd_'+k).style.height = (skills[k].timer/skills[k].cd*100)+'%'; }
+    if(waveSpawned < waveTotalZ){
+      spawnTimer--; if(spawnTimer <= 0){ zombies.push(new Zombie(30+Math.random()*(W-60), -20, wave)); waveSpawned++; spawnTimer = Math.max(20, 60 - wave*5); }
+    }
+    zombies.forEach(z=>{z.update(); z.draw();});
+    heroes.forEach(h=>{h.update(); h.draw();});
+    bullets.forEach(b=>{b.update(); b.draw();});
+    bullets=bullets.filter(b=>b.alive); zombies=zombies.filter(z=>z.alive);
+    if(waveSpawned>=waveTotalZ && zombies.length===0 && !waveComplete){ waveComplete=true; setTimeout(()=>showTalents(), 1000); }
+  }
+  requestAnimationFrame(gameLoop);
+}
+
+canvas.onclick=(e)=>{
+  if(selectedHeroIdx===null||gameState!=='playing'||isPaused) return;
+  
+  // 響應式點擊修正：依據實際外殼大小等比計算回 Canvas 的實際像素點
+  let rect=canvas.getBoundingClientRect(); 
+  let x=(e.clientX-rect.left) * (W / rect.width); 
+  let y=(e.clientY-rect.top) * (H / rect.height);
+  
+  if(y < WALL_Y + 20) return; 
+  if(deployedHeroIds.has(selectedHeroIdx)) return; // 判定限部署一次
+
+  let def=HERO_POOL[selectedHeroIdx];
+  if(resources.gold>=def.cost){ 
+    resources.gold-=def.cost; 
+    heroes.push(new Hero(def,x,y)); 
+    deployedHeroIds.add(selectedHeroIdx); // 標記為已部署
+    updateResources(); 
+    selectedHeroIdx=null; 
+    buildDeployBar(); 
+  }
+};
+
+function startGame(){
+  document.getElementById('startScreen').style.display='none';
+  gameState='playing'; wave=1; resources={gold:500, exp:0}; currentWallHp=1000; wallHp=1000;
+  heroes=[]; zombies=[]; bullets=[]; unlockedHeroes=[0, 1];
+  deployedHeroIds.clear(); // 新賽局清空已部署紀錄
+  updateResources(); updateWallHp(); buildDeployBar(); startWave(1);
+}
+function endGame(){ gameState='lose'; document.getElementById('overlay').style.display='flex'; }
+function togglePause(){ isPaused=!isPaused; }
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
